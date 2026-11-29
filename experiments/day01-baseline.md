@@ -47,3 +47,13 @@ PortScan evaluation — mixed model:
 
 **conclusions and limitations**
 The DDoS-trained model transferred poorly to PortScan traffic. Expanding its training data substantially improved PortScan detection on a fixed evaluation subset, with a small change in DDoS performance.
+
+
+**feature Overlap Investigation**
+compared the mixed model's evaluation sets against seven feature combinations from its training data
+
+- portscan evaluation overlap: 56.96% (24,354 / 42,756)
+- ddos evaluation overlap: 8.73%
+- portscan rows without an exact match: 18,402
+- recall on unmatched PortScan attacks: 98.62% (214 / 217)
+

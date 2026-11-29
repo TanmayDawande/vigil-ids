@@ -52,6 +52,36 @@ X_scan_train, X_scan_test, y_scan_train, y_scan_test = train_test_split(X2, y2, 
 #stratify - When selecting rows, approximately preserve the original proportion of each class in both portions.
 X_mixed_train = pd.concat([X_train, X_scan_train])
 y_mixed_train = pd.concat([y_train, y_scan_train])
+
+training_patterns = X_mixed_train.drop_duplicates()
+
+scan_check = X_scan_test.merge(
+    training_patterns,
+    on=features,
+    how="left",
+    indicator=True,
+    validate="many_to_one"
+)
+
+seen_before = scan_check["_merge"] == "both"
+
+print("PortScan evaluation rows:", len(scan_check))
+print("Rows matching training:", seen_before.sum())
+print("Overlap percentage:", round(seen_before.mean() * 100, 2))
+
+
+ddos_check = X_test.merge(
+    training_patterns,
+    on=features,
+    how="left",
+    indicator=True,
+    validate="many_to_one"
+)
+
+ddos_seen = ddos_check["_merge"] == "both"
+
+print("DDoS overlap:", round(ddos_seen.mean() * 100, 2), "%")
+
 mixed_model = RandomForestClassifier(random_state=42, n_jobs=-1)
 mixed_model.fit(X_mixed_train, y_mixed_train)
 
@@ -65,6 +95,17 @@ scan_pred = new_model.predict(X_scan_test)
 mixed_scan_pred = mixed_model.predict(X_scan_test)
 
 # --------------------------------------------------------------
+
+
+unseen_mask = ~seen_before.to_numpy()
+
+print("Unseen PortScan rows:", unseen_mask.sum())
+
+print(confusion_matrix(
+    y_scan_test.to_numpy()[unseen_mask],
+    mixed_scan_pred[unseen_mask],
+    labels=[0, 1]
+))
 
 print("\nDDoS evaluation — original model:")
 print(confusion_matrix(y_test, ddos_pred, labels=[0, 1]))
