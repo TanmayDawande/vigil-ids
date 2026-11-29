@@ -7,9 +7,9 @@ import matplotlib.pyplot as plt
 
 file_path = "data/clean.parquet"
 df = pd.read_parquet(file_path)
-print(df.shape)
-print(df.head())
-print(df.columns.tolist())
+# print(df.shape)
+# print(df.head())
+# print(df.columns.tolist())
 
 
 ddos = df[df["source_file"] ==
@@ -18,11 +18,11 @@ ddos = df[df["source_file"] ==
 portscan = df[df["source_file"] ==
     "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv"]
 
-print(ddos.shape)
-print(portscan.shape)
+# print(ddos.shape)
+# print(portscan.shape)
 
-print(ddos["attack"].value_counts())
-print(portscan["attack"].value_counts())
+# print(ddos["attack"].value_counts())
+# print(portscan["attack"].value_counts())
 
 
 features = [
@@ -35,53 +35,45 @@ features = [
     "Flow Packets/s"
 ]
 
+# --------------------------------------------------------------
+
+#training model on only ddos
 X = ddos[features]
 y = ddos["Label"]
-
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
-
 new_model = RandomForestClassifier(random_state=42, n_jobs=-1)
 new_model.fit(X_train, y_train)
-predictions = new_model.predict(X_test)
 
-print("The confusion matrix is: ")
-cm = confusion_matrix(y_test, predictions, labels=[0, 1])
-print(cm)
+# --------------------------------------------------------------
+#training model on both ddos and portscan
+X2 = portscan[features]
+y2 = portscan["Label"]
+X_scan_train, X_scan_test, y_scan_train, y_scan_test = train_test_split(X2, y2, test_size=0.2, random_state=42, stratify=portscan["Label"])
+#stratify - When selecting rows, approximately preserve the original proportion of each class in both portions.
+X_mixed_train = pd.concat([X_train, X_scan_train])
+y_mixed_train = pd.concat([y_train, y_scan_train])
+mixed_model = RandomForestClassifier(random_state=42, n_jobs=-1)
+mixed_model.fit(X_mixed_train, y_mixed_train)
 
-tn, fp, fn, tp = cm.ravel()
+# --------------------------------------------------------------
+# both models predicting ddos eval rows
+ddos_pred = new_model.predict(X_test) 
+mixed_ddos_pred = mixed_model.predict(X_test)
 
+# --------------------------------------------------------------
+scan_pred = new_model.predict(X_scan_test)
+mixed_scan_pred = mixed_model.predict(X_scan_test)
 
-portscan_predictions = new_model.predict(portscan[features])
-cm_portscan = confusion_matrix(portscan["Label"], portscan_predictions, labels=[0, 1])
-print("PortScan confusion matrix:")
-print(cm_portscan)
+# --------------------------------------------------------------
 
-importances = pd.Series(
-    new_model.feature_importances_,
-    index=features
-).sort_values(ascending=False)
+print("\nDDoS evaluation — original model:")
+print(confusion_matrix(y_test, ddos_pred, labels=[0, 1]))
 
-print("\nFeature importance:")
-print(importances)
+print("\nDDoS evaluation — mixed model:")
+print(confusion_matrix(y_test, mixed_ddos_pred, labels=[0, 1]))
 
-importances.sort_values().plot(kind="barh")
+print("\nPortScan evaluation — original model:")
+print(confusion_matrix(y_scan_test, scan_pred, labels=[0, 1]))
 
-
-feature = "Total Length of Fwd Packets"
-
-benign_values = X_train.loc[y_train == 0, feature]
-ddos_values = X_train.loc[y_train == 1, feature]
-portscan_values = portscan.loc[portscan["Label"] == 1, feature]
-
-summary = pd.DataFrame({
-    "Training benign": benign_values.describe(),
-    "Training DDoS": ddos_values.describe(),
-    "PortScan attacks": portscan_values.describe()
-})
-
-print(summary.round(2))
-
-plt.title("Random Forest Feature Importance")
-plt.xlabel("Importance")
-plt.tight_layout()
-plt.show()
+print("\nPortScan evaluation — mixed model:")
+print(confusion_matrix(y_scan_test, mixed_scan_pred, labels=[0, 1]))
