@@ -4,6 +4,7 @@ import pandas as pd
 from sklearn.metrics import confusion_matrix
 import numpy as np
 import matplotlib.pyplot as plt
+from sklearn.model_selection import GroupShuffleSplit
 
 file_path = "data/clean.parquet"
 df = pd.read_parquet(file_path)
@@ -17,6 +18,8 @@ ddos = df[df["source_file"] ==
 
 portscan = df[df["source_file"] ==
     "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv"]
+
+combined = pd.concat([ddos, portscan], ignore_index=True)
 
 # print(ddos.shape)
 # print(portscan.shape)
@@ -34,6 +37,7 @@ features = [
     "Flow Bytes/s",
     "Flow Packets/s"
 ]
+
 
 # --------------------------------------------------------------
 
@@ -53,37 +57,35 @@ X_scan_train, X_scan_test, y_scan_train, y_scan_test = train_test_split(X2, y2, 
 X_mixed_train = pd.concat([X_train, X_scan_train])
 y_mixed_train = pd.concat([y_train, y_scan_train])
 
-training_patterns = X_mixed_train.drop_duplicates()
-
-scan_check = X_scan_test.merge(
-    training_patterns,
-    on=features,
-    how="left",
-    indicator=True,
-    validate="many_to_one"
-)
-
-seen_before = scan_check["_merge"] == "both"
-
-print("PortScan evaluation rows:", len(scan_check))
-print("Rows matching training:", seen_before.sum())
-print("Overlap percentage:", round(seen_before.mean() * 100, 2))
-
-
-ddos_check = X_test.merge(
-    training_patterns,
-    on=features,
-    how="left",
-    indicator=True,
-    validate="many_to_one"
-)
-
-ddos_seen = ddos_check["_merge"] == "both"
-
-print("DDoS overlap:", round(ddos_seen.mean() * 100, 2), "%")
-
 mixed_model = RandomForestClassifier(random_state=42, n_jobs=-1)
 mixed_model.fit(X_mixed_train, y_mixed_train)
+
+
+# --------------------------------------------------------------
+
+X_all = combined[features]
+y_all = combined["Label"]
+
+groups = pd.util.hash_pandas_object(X_all, index=False)
+
+splitter = GroupShuffleSplit(
+    n_splits=1,
+    test_size=0.2,
+    random_state=42
+)
+
+train_idx, test_idx = next(
+    splitter.split(X_all, y_all, groups=groups)
+)
+
+X_group_train = X_all.iloc[train_idx]
+X_group_test = X_all.iloc[test_idx]
+
+y_group_train = y_all.iloc[train_idx]
+y_group_test = y_all.iloc[test_idx]
+
+group_model = RandomForestClassifier(random_state=42, n_jobs=-1)
+group_model.fit(X_group_train, y_group_train)
 
 # --------------------------------------------------------------
 # both models predicting ddos eval rows
@@ -96,16 +98,18 @@ mixed_scan_pred = mixed_model.predict(X_scan_test)
 
 # --------------------------------------------------------------
 
+group_pred = group_model.predict(X_group_test)
+test_rows = combined.iloc[test_idx]
 
-unseen_mask = ~seen_before.to_numpy()
+print(test_rows["attack"].value_counts())
 
-print("Unseen PortScan rows:", unseen_mask.sum())
+print(confusion_matrix(y_group_test, group_pred, labels=[0, 1]))
 
-print(confusion_matrix(
-    y_scan_test.to_numpy()[unseen_mask],
-    mixed_scan_pred[unseen_mask],
-    labels=[0, 1]
-))
+results = test_rows[["attack"]].copy()
+results["prediction"] = group_pred
+
+print(pd.crosstab(results["attack"], results["prediction"]))
+
 
 print("\nDDoS evaluation — original model:")
 print(confusion_matrix(y_test, ddos_pred, labels=[0, 1]))
@@ -118,3 +122,4 @@ print(confusion_matrix(y_scan_test, scan_pred, labels=[0, 1]))
 
 print("\nPortScan evaluation — mixed model:")
 print(confusion_matrix(y_scan_test, mixed_scan_pred, labels=[0, 1]))
+
