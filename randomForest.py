@@ -5,6 +5,7 @@ from sklearn.metrics import confusion_matrix
 import numpy as np
 import matplotlib.pyplot as plt
 from sklearn.model_selection import GroupShuffleSplit
+import joblib
 
 file_path = "data/clean.parquet"
 df = pd.read_parquet(file_path)
@@ -122,4 +123,6 @@ print(confusion_matrix(y_scan_test, scan_pred, labels=[0, 1]))
 
 print("\nPortScan evaluation — mixed model:")
 print(confusion_matrix(y_scan_test, mixed_scan_pred, labels=[0, 1]))
+
+joblib.dump(group_model, "models/vigil_rf.joblib")
 
