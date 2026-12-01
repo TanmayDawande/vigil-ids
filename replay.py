@@ -1,5 +1,6 @@
 import pandas as pd
 from predict import predict_flow, features
+from alerts import create_alert, write_alert
 
 df = pd.read_parquet("data/heldout_flows.parquet")
 
@@ -13,7 +14,8 @@ for index, row in df.sample(n=20, random_state=42).iterrows():
     print("attack score: ", result["attack_score"])
 
     if(result["prediction"] == 1):
-        print("[ALERT] suspicious traffic detected")
-        print("actual attack:", row["attack"])
+        alert = create_alert(index, flow, result)
+        print("[ALERT!] Suspicious traffic detected")
+        write_alert(alert)
 
     print("----------------------------------------------------------")
