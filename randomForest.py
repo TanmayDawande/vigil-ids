@@ -102,6 +102,11 @@ mixed_scan_pred = mixed_model.predict(X_scan_test)
 group_pred = group_model.predict(X_group_test)
 test_rows = combined.iloc[test_idx]
 
+test_rows[features + ["Label", "attack"]].to_parquet(
+    "data/heldout_flows.parquet",
+    index=False
+)
+
 print(test_rows["attack"].value_counts())
 
 print(confusion_matrix(y_group_test, group_pred, labels=[0, 1]))
